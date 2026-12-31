@@ -40,6 +40,7 @@ export function buildAdminData(submissions = [], replies = []) {
         replyRead: true,
         replyId: null,
         replyCount: 0,
+        repliesList: [],
         lastSubmissionAt: 0,
         revealedAt: 0,
         lastReplyAt: 0,
@@ -84,8 +85,8 @@ export function buildAdminData(submissions = [], replies = []) {
       tone: 'gold',
       kind: s.reminder_enabled ? 'reminder' : 'countdown',
       text: s.reminder_enabled
-        ? { fr: 'A activé un rappel minuit', en: 'Armed a midnight reminder' }
-        : { fr: 'Enveloppe préparée · En attente de minuit', en: 'Envelope prepared · Awaiting midnight' },
+        ? { fr: 'A activé un rappel pour ta lettre', en: 'Set a reminder for your letter' }
+        : { fr: 'A trouvé son enveloppe · En attente de minuit', en: 'Found their envelope · Awaiting midnight' },
       createdAt: created,
     });
     if (s.revealed_at) {
@@ -95,23 +96,35 @@ export function buildAdminData(submissions = [], replies = []) {
         initials,
         tone: 'gold',
         kind: 'reveal',
-        text: { fr: 'A révélé son vœu', en: 'Revealed their wish' },
+        text: { fr: 'A ouvert la lettre de Nova', en: 'Opened Nova’s letter' },
         createdAt: ts(s.revealed_at),
       });
     }
   }
 
+  const submissionById = new Map(sortedSubs.map((s) => [s.id, s]));
+
   for (const r of sortedReplies) {
     const rawName = (r.sender_name || '').trim();
+    const linkedSub = r.submission_id ? submissionById.get(r.submission_id) : null;
     const normName = rawName ? normalizeName(rawName) || rawName.toLowerCase() : '';
-    const key = normName || `anon-reply-${r.id}`;
-    const g = ensureGroup(key, rawName || 'Anonyme');
+    const key = (linkedSub && (linkedSub.normalized_name || normalizeName(linkedSub.typed_name))) || normName || `anon-reply-${r.id}`;
+    const g = ensureGroup(key, rawName || linkedSub?.typed_name || 'Anonyme');
     const created = ts(r.created_at);
+    const isRead = Boolean(r.is_read);
     g.replied = true;
     g.replyText = r.message || '';
-    g.replyRead = Boolean(r.is_read);
     g.replyId = r.id;
     g.replyCount += 1;
+    g.repliesList.push({
+      id: r.id,
+      message: r.message || '',
+      isRead,
+      createdAt: created,
+      language: String(r.language || 'FR').toLowerCase(),
+    });
+    // Group is "unread" if ANY of their messages is still unread
+    g.replyRead = g.repliesList.every((item) => item.isRead);
     g.lastReplyAt = Math.max(g.lastReplyAt, created);
     if (r.submission_id) matchedSubmissionIds.add(r.submission_id);
 
@@ -121,7 +134,7 @@ export function buildAdminData(submissions = [], replies = []) {
       initials: getInitials(rawName),
       tone: 'emerald',
       kind: 'reply',
-      text: { fr: 'A envoyé un vœu en retour', en: 'Sent a wish back' },
+      text: { fr: 'T’a envoyé un mot en retour', en: 'Replied to you' },
       createdAt: created,
     });
   }
@@ -133,6 +146,7 @@ export function buildAdminData(submissions = [], replies = []) {
       return {
         ...g,
         initials,
+        repliesList: [...g.repliesList].sort((a, b) => b.createdAt - a.createdAt),
         updatedAt: Math.max(g.lastSubmissionAt, g.revealedAt, g.lastReplyAt),
       };
     })
@@ -158,8 +172,8 @@ export function computeMetrics(entries = []) {
     if (entry.reminder) totalReminders += 1;
     if (entry.status === 'revealed') totalReveals += 1;
     if (entry.replied) {
-      totalReplies += 1;
-      if (!entry.replyRead) unreadReplies += 1;
+      totalReplies += entry.replyCount || 1;
+      unreadReplies += (entry.repliesList || []).filter((item) => !item.isRead).length;
     }
   }
 

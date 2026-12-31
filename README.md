@@ -1,6 +1,6 @@
-# Vœux 2027 — Nuit Dorée (Wish Hub)
+# Les vœux de Nova — 2027 (Nova's Personal New Year Wishes)
 
-Mobile-first bilingual (FR/EN) New Year 2027 wish experience with a midnight (Africa/Douala, WAT, UTC+1) reveal, Supabase-backed submissions/replies, Realtime admin analytics, and Supabase Auth protection on `/admin`.
+A personal New Year letter from **Nova** to each visitor (not a multi-user wish platform): mobile-first, bilingual (FR/EN), sealed until midnight in Africa/Douala (WAT, UTC+1), with private replies back to Nova, Supabase-backed submissions/replies, Realtime private analytics on `/admin`, and Supabase Auth protection.
 
 ## Stack
 - React 19 + Vite 6 + Tailwind CSS 4

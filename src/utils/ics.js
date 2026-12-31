@@ -14,19 +14,19 @@ export function downloadMidnightICS(lang = 'fr', name = '') {
   const cleanName = (name || '').trim();
   const summary =
     lang === 'fr'
-      ? `🥂 Minuit 2027 — Vœu personnalisé${cleanName ? ` (${cleanName})` : ''}`
-      : `🥂 Midnight 2027 — Personalized Wish${cleanName ? ` (${cleanName})` : ''}`;
+      ? `🥂 La lettre de Nova s’ouvre à minuit${cleanName ? ` (${cleanName})` : ''}`
+      : `🥂 Nova’s letter unlocks at midnight${cleanName ? ` (${cleanName})` : ''}`;
 
   const desc =
     lang === 'fr'
-      ? 'Il est minuit à Douala (WAT) ! Ouvre ton lien Vœux 2027 — Nuit Dorée pour révéler ton message.'
-      : 'It is midnight in Douala (WAT)! Open your Wishes 2027 — Golden Night link to reveal your message.';
+      ? 'Il est minuit à Douala (WAT) ! Ouvre ton lien Les vœux de Nova pour lire le message que Nova t’a écrit.'
+      : 'It is midnight in Douala (WAT)! Open your Nova’s Wishes link to read the message Nova wrote for you.';
 
-  const uid = `voeux-2027-${Date.now()}@nuit-doree.local`;
+  const uid = `nova-voeux-2027-${Date.now()}@nova-wishes.local`;
   const ics = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Voeux 2027 Nuit Doree//FR',
+    'PRODID:-//Nova Wishes 2027//FR',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
@@ -49,7 +49,7 @@ export function downloadMidnightICS(lang = 'fr', name = '') {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'voeux-2027-minuit-wat.ics';
+  a.download = 'lettre-de-nova-2027.ics';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

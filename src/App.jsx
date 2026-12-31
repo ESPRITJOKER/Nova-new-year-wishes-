@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, LayoutDashboard, Lock, LogOut, Menu, Sparkles, Unlock, X } from 'lucide-react';
+import { CheckCircle2, Lock, LogOut, Menu, Sparkles, Unlock, X } from 'lucide-react';
 import { MIDNIGHT_2027_WAT_MS, SEGMENT_META, UI_COPY, normalizeName } from './data/wishes.js';
 import { downloadMidnightICS } from './utils/ics.js';
 import { fetchWish } from './lib/api.js';
@@ -199,8 +199,8 @@ export default function App() {
           clearTimeout(reminderTimerRef.current);
           reminderTimerRef.current = setTimeout(() => {
             try {
-              new Notification(lang === 'fr' ? '🥂 Minuit 2027 !' : '🥂 Midnight 2027!', {
-                body: lang === 'fr' ? 'Ton vœu personnalisé est désormais ouvert sur Vœux 2027.' : 'Your personalized wish is now unlocked on Wishes 2027.',
+              new Notification(lang === 'fr' ? '🥂 La lettre de Nova est ouverte !' : '🥂 Nova’s letter is open!', {
+                body: lang === 'fr' ? 'Il est minuit — viens lire le mot que Nova t’a écrit.' : 'It’s midnight — come read the note Nova wrote for you.',
               });
             } catch {}
           }, Math.min(msLeft, 2147483647));
@@ -244,7 +244,7 @@ export default function App() {
       }
     }
 
-    showToast(lang === 'fr' ? `Enveloppe préparée pour ${cleaned}` : `Envelope prepared for ${cleaned}`, 'gold');
+    showToast(lang === 'fr' ? `La lettre de Nova t’attend, ${cleaned}` : `Nova’s letter is waiting for you, ${cleaned}`, 'gold');
   };
 
   const handleLockBadgeClick = () => {
@@ -262,12 +262,6 @@ export default function App() {
         setShowPinModal(true);
       }
     }
-  };
-
-  const requestAdminAccess = () => {
-    setDrawerOpen(false);
-    setView('admin');
-    navigateView('admin');
   };
 
   const handleToggleCreatorPreview = () => {
@@ -375,6 +369,15 @@ export default function App() {
     if (!error) await refreshAdminData(false);
   }, [refreshAdminData]);
 
+  const handleToggleEntryRead = useCallback(async (entry) => {
+    if (!supabase || !entry) return;
+    const ids = (entry.repliesList || []).map((r) => r.id);
+    if (ids.length === 0) return;
+    const nextRead = !entry.replyRead;
+    const { error } = await supabase.from('replies').update({ is_read: nextRead }).in('id', ids);
+    if (!error) await refreshAdminData(false);
+  }, [refreshAdminData]);
+
   const handleLogin = async (e) => {
     e.preventDefault();
     if (!supabase || loginLoading) return;
@@ -405,48 +408,49 @@ export default function App() {
             <button type="button" onClick={() => setDrawerOpen((v) => !v)} aria-expanded={drawerOpen} aria-label="Menu" className="min-w-[44px] min-h-[44px] -ml-1.5 rounded-xl flex items-center justify-center text-[#F5F0E6]/85 hover:text-[#F3E5AB] hover:bg-white/5 transition cursor-pointer shrink-0">
               {drawerOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
-            <h1 className="font-sans text-sm sm:text-lg lg:text-xl font-medium tracking-tight text-[#F5F0E6] truncate">
-              {view === 'admin' ? t.adminTitle : `${t.brand} — Nuit Dorée`}
+            <h1 className="font-serif text-base sm:text-xl lg:text-2xl font-semibold tracking-tight text-gold-gradient truncate">
+              {view === 'admin' ? t.adminTitle : `${t.brand} · 2027`}
             </h1>
           </div>
           <div className="hidden md:flex shrink-0"><CountdownPill nowMs={nowMs} lang={lang} /></div>
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <LanguageToggle lang={lang} onChange={setLang} compact />
-            <button type="button" role="switch" aria-checked={creatorPreview} onClick={handleToggleCreatorPreview} className="hidden sm:inline-flex items-center gap-2.5 h-10 pl-3.5 pr-1.5 rounded-full border border-[#D4AF37]/30 bg-[#0D1322]/85 hover:border-[#F3E5AB]/55 transition cursor-pointer">
-              <span className="text-xs font-medium text-[#F5F0E6]/90 whitespace-nowrap">{t.previewMode}</span>
-              <span className={`relative w-11 h-7 rounded-full p-0.5 transition-colors duration-300 ${creatorPreview ? 'bg-emerald-500/35 border border-emerald-400/50' : 'bg-white/10 border border-white/15'}`}>
-                <span className={`block w-5.5 h-5.5 rounded-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${creatorPreview ? 'translate-x-4 bg-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.8)]' : 'translate-x-0 bg-[#94A3B8]'}`} />
-              </span>
-            </button>
+            {creatorPreview && (
+              <button type="button" role="switch" aria-checked={creatorPreview} onClick={handleToggleCreatorPreview} className="inline-flex items-center gap-2 h-10 px-3.5 rounded-full border border-emerald-400/45 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer">
+                <Unlock className="w-3.5 h-3.5" />
+                <span className="text-xs font-medium whitespace-nowrap">{t.previewShort}</span>
+              </button>
+            )}
           </div>
         </div>
 
         <div className="md:hidden px-3.5 pb-2.5 flex items-center justify-between gap-2">
           <CountdownPill nowMs={nowMs} lang={lang} />
-          <button type="button" onClick={() => { if (view === 'public') requestAdminAccess(); else { setView('public'); navigateView('public'); } }} className="min-h-[36px] px-3 rounded-full border border-[#D4AF37]/30 bg-[#0D1322]/85 text-[11px] font-medium text-[#F3E5AB] inline-flex items-center gap-1.5 cursor-pointer shrink-0">
-            {view === 'public' ? (<><LayoutDashboard className="w-3.5 h-3.5" /><span>Admin</span></>) : (<><Sparkles className="w-3.5 h-3.5" /><span>{t.publicNav}</span></>)}
-          </button>
+          {view === 'admin' && (
+            <button type="button" onClick={() => { setView('public'); navigateView('public'); }} className="min-h-[36px] px-3 rounded-full border border-[#D4AF37]/30 bg-[#0D1322]/85 text-[11px] font-medium text-[#F3E5AB] inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+              <Sparkles className="w-3.5 h-3.5" /><span>{t.publicNav}</span>
+            </button>
+          )}
         </div>
 
         {drawerOpen && (
-          <nav aria-label="Navigation principale" className="border-t border-[#D4AF37]/15 bg-[#070B14]/95 backdrop-blur-xl animate-fade-up">
-            <div className="max-w-[1380px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => { setView('public'); navigateView('public'); setDrawerOpen(false); }} className={`min-h-[44px] px-4 py-2 rounded-2xl text-sm font-medium inline-flex items-center gap-2 border transition cursor-pointer ${view === 'public' ? 'bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] text-[#070B14] border-transparent' : 'border-[#D4AF37]/25 bg-white/[0.03] text-[#F5F0E6] hover:border-[#F3E5AB]/55'}`}>
+          <nav aria-label="Navigation" className="border-t border-[#D4AF37]/15 bg-[#070B14]/95 backdrop-blur-xl animate-fade-up">
+            <div className="max-w-[1380px] mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center gap-2">
+              {view === 'admin' && (
+                <button type="button" onClick={() => { setView('public'); navigateView('public'); setDrawerOpen(false); }} className="min-h-[44px] px-4 py-2 rounded-2xl text-sm font-medium inline-flex items-center gap-2 border transition cursor-pointer bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] text-[#070B14] border-transparent">
                   <Sparkles className="w-4 h-4" /><span>{t.publicNav}</span>
                 </button>
-                <button type="button" onClick={requestAdminAccess} className={`min-h-[44px] px-4 py-2 rounded-2xl text-sm font-medium inline-flex items-center gap-2 border transition cursor-pointer ${view === 'admin' ? 'bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] text-[#070B14] border-transparent' : 'border-[#D4AF37]/25 bg-white/[0.03] text-[#F5F0E6] hover:border-[#F3E5AB]/55'}`}>
-                  <LayoutDashboard className="w-4 h-4" /><span>{t.adminNav}</span>
+              )}
+              {SUPABASE_ENABLED && session && (
+                <button type="button" onClick={handleLogout} className="min-h-[44px] px-4 py-2 rounded-2xl text-sm font-medium inline-flex items-center gap-2 border border-white/15 bg-white/[0.03] text-[#94A3B8] hover:text-[#F5F0E6] transition cursor-pointer">
+                  <LogOut className="w-4 h-4" /><span>{t.logout}</span>
                 </button>
-                {SUPABASE_ENABLED && session && (
-                  <button type="button" onClick={handleLogout} className="min-h-[44px] px-4 py-2 rounded-2xl text-sm font-medium inline-flex items-center gap-2 border border-white/15 bg-white/[0.03] text-[#94A3B8] hover:text-[#F5F0E6] transition cursor-pointer">
-                    <LogOut className="w-4 h-4" /><span>{t.logout}</span>
-                  </button>
-                )}
-              </div>
-              <button type="button" onClick={() => { handleToggleCreatorPreview(); setDrawerOpen(false); }} className={`min-h-[44px] px-4 py-2 rounded-2xl text-sm font-medium inline-flex items-center gap-2 border transition cursor-pointer ${creatorPreview ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300' : 'border-white/15 bg-white/[0.03] text-[#94A3B8] hover:text-[#F5F0E6]'}`}>
-                {creatorPreview ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}<span>{t.previewMode}</span>
-              </button>
+              )}
+              {creatorPreview && (
+                <button type="button" onClick={() => { handleToggleCreatorPreview(); setDrawerOpen(false); }} className="min-h-[44px] px-4 py-2 rounded-2xl text-sm font-medium inline-flex items-center gap-2 border transition cursor-pointer border-emerald-400/50 bg-emerald-500/15 text-emerald-300">
+                  <Unlock className="w-4 h-4" /><span>{t.previewMode}</span>
+                </button>
+              )}
             </div>
           </nav>
         )}
@@ -494,6 +498,7 @@ export default function App() {
                 isMidnightReached={isMidnightReached}
                 creatorPreview={creatorPreview}
                 onToggleRead={handleToggleRead}
+                onToggleEntryRead={handleToggleEntryRead}
                 onRefresh={() => refreshAdminData(true)}
                 refreshing={adminLoading}
                 onSignOut={handleLogout}
@@ -503,22 +508,19 @@ export default function App() {
           )
         ) : (
           <div className="max-w-2xl mx-auto space-y-6 sm:space-y-8">
-            <div className="flex flex-wrap items-center justify-between gap-3 animate-fade-up">
-              <button type="button" onClick={handleLockBadgeClick} title="Midnight Lock" className={`min-h-[40px] inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-medium transition cursor-pointer ${isUnlocked ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300' : 'border-[#D4AF37]/30 bg-[#0D1322]/75 text-[#F3E5AB] hover:border-[#F3E5AB]/60'}`}>
+            <div className="flex items-center justify-center animate-fade-up">
+              <button type="button" onClick={handleLockBadgeClick} title="Midnight" className={`min-h-[40px] inline-flex items-center gap-2 px-4 py-1.5 rounded-full border text-xs font-medium transition cursor-pointer ${isUnlocked ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300' : 'border-[#D4AF37]/30 bg-[#0D1322]/75 text-[#F3E5AB] hover:border-[#F3E5AB]/60'}`}>
                 {isUnlocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                <span>{creatorPreview ? t.previewShort : isMidnightReached ? '2027 WAT' : '00:00 WAT Lock'}</span>
-              </button>
-              <button type="button" onClick={requestAdminAccess} className="min-h-[40px] hidden sm:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#D4AF37]/25 bg-[#0D1322]/75 text-xs font-medium text-[#94A3B8] hover:text-[#F3E5AB] hover:border-[#D4AF37]/50 transition cursor-pointer">
-                <LayoutDashboard className="w-3.5 h-3.5" /><span>{t.adminNav}</span>
+                <span>{creatorPreview ? t.previewShort : isMidnightReached ? '2027 · WAT' : lang === 'fr' ? 'Scellé jusqu’à 00:00 WAT' : 'Sealed until 00:00 WAT'}</span>
               </button>
             </div>
 
-            <header className="text-center space-y-3 animate-fade-up stagger-1">
+            <header className="text-center space-y-4 animate-fade-up stagger-1">
               <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-[#D4AF37]/35 bg-[#D4AF37]/10 text-[#F3E5AB] text-[11px] font-semibold uppercase tracking-[0.22em]">
                 <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" /><span>{t.heroBadge}</span>
               </div>
-              <h2 className="font-serif text-5xl sm:text-6xl md:text-7xl font-semibold tracking-tight text-gold-gradient leading-[1.05]">{t.heroTitle}</h2>
-              <p className="text-sm sm:text-base text-[#94A3B8] max-w-lg mx-auto leading-relaxed">{t.heroSubtitle}</p>
+              <h2 className="font-serif text-4xl sm:text-5xl md:text-6xl font-semibold tracking-tight text-gold-gradient leading-[1.08]">{t.heroTitle}</h2>
+              <p className="font-serif italic text-base sm:text-lg text-[#F5F0E6]/85 max-w-lg mx-auto leading-relaxed">{t.heroSubtitle}</p>
             </header>
 
             <form onSubmit={handleNameSubmit} className="glass-card rounded-2xl p-2 sm:p-2.5 flex flex-col sm:flex-row gap-2.5 animate-fade-up stagger-2">

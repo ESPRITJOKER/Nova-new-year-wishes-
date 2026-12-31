@@ -194,12 +194,14 @@ export default function AdminDashboard({
   isMidnightReached,
   creatorPreview,
   onToggleRead,
+  onToggleEntryRead,
   onRefresh,
   refreshing = false,
   onSignOut,
   onPreviewVisitor,
 }) {
   const t = UI_COPY[lang];
+  const [sectionTab, setSectionTab] = useState('inbox');
   const [search, setSearch] = useState('');
   const [tierFilter, setTierFilter] = useState('all');
   const [langFilter, setLangFilter] = useState('all');
@@ -237,8 +239,60 @@ export default function AdminDashboard({
       });
   }, [entries, search, tierFilter, langFilter, lang]);
 
+  const allReplies = useMemo(() => {
+    const list = [];
+    for (const e of entries) {
+      for (const r of (e.repliesList || [])) {
+        list.push({ ...r, senderName: e.name, tier: e.tier, initials: e.initials, lang: r.language || e.lang });
+      }
+    }
+    return list.sort((a, b) => b.createdAt - a.createdAt);
+  }, [entries]);
+
+  const filteredReplies = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return allReplies.filter((r) => {
+      if (tierFilter !== 'all' && r.tier !== tierFilter) return false;
+      if (langFilter !== 'all' && (r.language || '').toLowerCase() !== langFilter) return false;
+      if (!q) return true;
+      const segLabel = SEGMENT_META[r.tier]?.label[lang]?.toLowerCase() || '';
+      return (
+        (r.senderName || '').toLowerCase().includes(q) ||
+        (r.message || '').toLowerCase().includes(q) ||
+        segLabel.includes(q)
+      );
+    });
+  }, [allReplies, search, tierFilter, langFilter, lang]);
+
   const handleExportCsv = () => {
-    const header = ['Name', 'Segment', 'Language', 'Status', 'Reminder', 'Replied', 'ReplyMessage', 'UpdatedAt'];
+    if (sectionTab === 'inbox') {
+      const header = ['Sender', 'Segment', 'Language', 'Message', 'Read', 'SentAt'];
+      const safeCell = (val) => {
+        let str = String(val ?? '');
+        if (/^[=+\-@]/.test(str)) str = "'" + str;
+        return str.replace(/"/g, '""');
+      };
+      const rows = filteredReplies.map((r) => [
+        `"${safeCell(r.senderName)}"`,
+        safeCell(r.tier),
+        safeCell(String(r.language || '').toUpperCase()),
+        `"${safeCell(r.message || '')}"`,
+        r.isRead ? 'yes' : 'no',
+        new Date(r.createdAt).toISOString(),
+      ]);
+      const csv = [header.join(','), ...rows.map((row) => row.join(','))].join('\n');
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `messages-pour-nova-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return;
+    }
+    const header = ['Name', 'Segment', 'Language', 'Status', 'Reminder', 'Replied', 'LastReplyMessage', 'UpdatedAt'];
     const safeCell = (val) => {
       let str = String(val ?? "");
       if (/^[=+\-@]/.test(str)) str = "'" + str;
@@ -408,9 +462,34 @@ export default function AdminDashboard({
       <section className="glass-card rounded-3xl overflow-hidden animate-fade-up stagger-5">
         {/* Toolbar */}
         <div className="p-5 sm:p-6 border-b border-[#D4AF37]/15 flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-2" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sectionTab === 'inbox'}
+              onClick={() => setSectionTab('inbox')}
+              className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer inline-flex items-center gap-2 ${sectionTab === 'inbox' ? 'bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] text-[#070B14] border-transparent' : 'border-[#D4AF37]/25 bg-white/[0.03] text-[#F5F0E6]/85 hover:border-[#F3E5AB]/50'}`}
+            >
+              <span>{t.inboxTabLabel}</span>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${sectionTab === 'inbox' ? 'bg-black/15 text-[#070B14]' : metrics.unreadReplies > 0 ? 'bg-emerald-500/25 text-emerald-200' : 'bg-white/10 text-[#94A3B8]'}`}>
+                {metrics.unreadReplies > 0 ? `${metrics.unreadReplies} ${t.unreadLabel}` : allReplies.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sectionTab === 'people'}
+              onClick={() => setSectionTab('people')}
+              className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer inline-flex items-center gap-2 ${sectionTab === 'people' ? 'bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] text-[#070B14] border-transparent' : 'border-[#D4AF37]/25 bg-white/[0.03] text-[#F5F0E6]/85 hover:border-[#F3E5AB]/50'}`}
+            >
+              <span>{t.peopleTabLabel}</span>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${sectionTab === 'people' ? 'bg-black/15 text-[#070B14]' : 'bg-white/10 text-[#94A3B8]'}`}>{entries.length}</span>
+            </button>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-serif text-xl sm:text-2xl font-semibold text-[#F5F0E6]">
-              {t.tableTitle}
+              {sectionTab === 'inbox' ? t.inboxTabLabel : t.tableTitle}
             </h2>
             <div className="flex items-center gap-2">
               <button
@@ -486,6 +565,8 @@ export default function AdminDashboard({
           </div>
         </div>
 
+        {sectionTab === 'people' ? (
+          <>
         {/* Empty State */}
         {filteredEntries.length === 0 ? (
           <div className="p-10 text-center text-sm text-[#94A3B8]">
@@ -580,7 +661,7 @@ export default function AdminDashboard({
                               {!entry.replyRead && (
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />
                               )}
-                              {t.repliedBadge}
+                              {entry.replyCount > 1 ? `${entry.replyCount} ${lang === 'fr' ? 'mots' : 'notes'}` : t.repliedBadge}
                             </span>
                           ) : (
                             <span className="text-[#94A3B8]">{t.noReplyBadge}</span>
@@ -592,7 +673,7 @@ export default function AdminDashboard({
                             {entry.replied && (
                               <button
                                 type="button"
-                                onClick={() => onToggleRead(entry.replyId, !entry.replyRead)}
+                                onClick={() => (onToggleEntryRead ? onToggleEntryRead(entry) : onToggleRead(entry.replyId, !entry.replyRead))}
                                 title={entry.replyRead ? t.markUnread : t.markRead}
                                 aria-label={entry.replyRead ? t.markUnread : t.markRead}
                                 className="min-w-[36px] min-h-[36px] rounded-lg border border-white/10 bg-white/[0.03] hover:border-emerald-400/40 text-[#94A3B8] hover:text-emerald-300 flex items-center justify-center transition cursor-pointer"
@@ -679,7 +760,7 @@ export default function AdminDashboard({
                           {!entry.replyRead && (
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />
                           )}
-                          {t.repliedBadge}
+                          {entry.replyCount > 1 ? `${entry.replyCount} ${lang === 'fr' ? 'mots' : 'notes'}` : t.repliedBadge}
                         </span>
                       )}
                     </div>
@@ -696,7 +777,7 @@ export default function AdminDashboard({
                       {entry.replied && (
                         <button
                           type="button"
-                          onClick={() => onToggleRead(entry.replyId, !entry.replyRead)}
+                          onClick={() => (onToggleEntryRead ? onToggleEntryRead(entry) : onToggleRead(entry.replyId, !entry.replyRead))}
                           className="min-h-[44px] px-4 rounded-xl border border-white/10 bg-white/[0.03] text-[#94A3B8] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <CheckCheck className="w-3.5 h-3.5" />
@@ -709,6 +790,54 @@ export default function AdminDashboard({
               })}
             </div>
           </>
+        )}
+          </>
+        ) : (
+          <div className="p-4 sm:p-5 space-y-3">
+            {filteredReplies.length === 0 ? (
+              <p className="py-10 text-center text-sm text-[#94A3B8]">{t.inboxEmpty}</p>
+            ) : (
+              filteredReplies.map((r) => {
+                const segMeta = SEGMENT_META[r.tier] || SEGMENT_META.default;
+                return (
+                  <article
+                    key={r.id}
+                    className={`rounded-2xl border p-4 sm:p-5 space-y-3 transition ${r.isRead ? 'border-white/[0.08] bg-white/[0.02]' : 'border-emerald-400/30 bg-emerald-500/[0.05]'}`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500/25 to-[#0B1220] border border-emerald-400/35 flex items-center justify-center text-xs font-semibold text-emerald-200 shrink-0">
+                          {r.initials}
+                        </span>
+                        <div className="min-w-0">
+                          <h3 className="font-medium text-sm sm:text-base text-[#F5F0E6]">{r.senderName}</h3>
+                          <p className="text-[11px] text-[#94A3B8] tabular-nums">
+                            {(r.language || 'fr').toUpperCase()} · {formatTableDate(r.createdAt, lang)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`inline-flex px-2.5 py-1 rounded-full border text-[11px] font-medium ${segMeta.badgeClass}`}>
+                          {segMeta.short[lang]}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onToggleRead(r.id, !r.isRead)}
+                          className="min-h-[36px] px-3 rounded-xl border border-white/10 bg-white/[0.04] hover:border-emerald-400/40 text-[#94A3B8] hover:text-emerald-300 text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
+                        >
+                          {r.isRead ? <CheckCheck className="w-3.5 h-3.5" /> : <Check className="w-3.5 h-3.5" />}
+                          <span>{r.isRead ? t.markUnread : t.markRead}</span>
+                        </button>
+                      </div>
+                    </div>
+                    <p className="font-serif text-base sm:text-lg leading-relaxed text-[#F5F0E6] whitespace-pre-wrap break-words bg-[#060A13]/60 border border-[#D4AF37]/12 rounded-xl p-4">
+                      {r.message}
+                    </p>
+                  </article>
+                );
+              })
+            )}
+          </div>
         )}
       </section>
     </div>

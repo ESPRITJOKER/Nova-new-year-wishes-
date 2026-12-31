@@ -100,9 +100,10 @@ export default function SegmentReveal({
 
   const fullWishText = useMemo(() => {
     if (!wish) return '';
-    const header = displayName ? `${displayName},` : '';
-    return [header, ...(wish.paragraphs || [])].filter(Boolean).join('\n\n');
-  }, [displayName, wish]);
+    const header = displayName ? `${displayName},` : t.anonymousSalutation;
+    const signature = `${t.signatureClosing}\n${t.signatureName}`;
+    return [header, ...(wish.paragraphs || []), signature].filter(Boolean).join('\n\n');
+  }, [displayName, wish, t.anonymousSalutation, t.signatureClosing, t.signatureName]);
 
   const handleCopy = async () => {
     if (!fullWishText) return;
@@ -140,9 +141,12 @@ export default function SegmentReveal({
   };
 
   const handleWhatsAppShare = () => {
-    const message = replyText.trim() || fullWishText || (lang === 'fr' ? 'Bonne année 2027 !' : 'Happy New Year 2027!');
-    const prefix = displayName ? `(${displayName}) ` : '';
-    const encoded = encodeURIComponent(`Bonne année 2027 ! ${prefix}${message}`);
+    const typed = replyText.trim();
+    const fallback = lang === 'fr'
+      ? 'Merci pour ton mot Nova ! Bonne année 2027 à toi aussi 🥂✨'
+      : 'Thank you for your note Nova! Happy New Year 2027 to you too 🥂✨';
+    const signOff = displayName ? `\n— ${displayName}` : '';
+    const encoded = encodeURIComponent(`${typed || fallback}${signOff}`);
     const url = CREATOR_WHATSAPP_NUMBER
       ? `https://wa.me/${CREATOR_WHATSAPP_NUMBER}?text=${encoded}`
       : `https://wa.me/?text=${encoded}`;
@@ -205,9 +209,15 @@ export default function SegmentReveal({
                 <MailOpen className="w-5 h-5" />
               </span>
             </button>
-            <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-gold-gradient mb-2">
-              {displayName ? `${t.envelopeTitle}, ${displayName}` : t.envelopeTitle}
+            <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-gold-gradient mb-3">
+              {t.envelopeTitle}
             </h2>
+            {displayName && (
+              <p className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border border-[#D4AF37]/25 bg-[#D4AF37]/5 text-xs font-medium text-[#F3E5AB] mb-4">
+                <span className="text-[#94A3B8]">{t.letterFor}</span>
+                <span>{displayName}</span>
+              </p>
+            )}
             <p className="text-sm text-[#94A3B8] max-w-md mx-auto mb-7 leading-relaxed">{t.envelopeHint}</p>
             {loadError && <p className="text-xs text-red-300 mb-4">{loadError}</p>}
             <button type="button" onClick={handleOpenEnvelope} disabled={loadingWish} className="min-h-[48px] px-7 py-3 rounded-2xl bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] text-[#070B14] font-semibold text-sm inline-flex items-center gap-2.5 shadow-[0_8px_28px_-6px_rgba(212,175,55,0.5)] hover:brightness-110 hover:-translate-y-0.5 transition-all cursor-pointer disabled:opacity-70">
@@ -232,12 +242,21 @@ export default function SegmentReveal({
               <span>{t.revealedTag}</span>
             </span>
           </div>
-          {displayName && <p className="font-serif italic text-3xl sm:text-4xl text-gold-gradient mb-4">{displayName},</p>}
+          <p className="font-serif italic text-3xl sm:text-4xl text-gold-gradient mb-4">
+            {displayName ? `${displayName},` : t.anonymousSalutation}
+          </p>
           {wish?.subtitle && <p className="text-xs uppercase tracking-[0.2em] text-[#94A3B8] mb-5">{wish.subtitle}</p>}
           <div className="space-y-4 font-serif text-xl sm:text-[1.4rem] leading-relaxed text-[#F5F0E6]">
             {(wish?.paragraphs || []).map((paragraph, idx) => (
               <p key={idx} className="animate-fade-up" style={{ animationDelay: `${0.08 + idx * 0.12}s` }}>{paragraph}</p>
             ))}
+          </div>
+          <div className="mt-8 pt-6 border-t border-[#D4AF37]/15 flex items-end justify-between gap-4">
+            <div>
+              <p className="font-serif italic text-lg text-[#F5F0E6]/80">{t.signatureClosing}</p>
+              <p className="font-serif text-3xl sm:text-4xl font-semibold text-gold-gradient leading-tight mt-1">{t.signatureName}</p>
+            </div>
+            <span className="font-serif italic text-sm text-[#D4AF37]/80">2027</span>
           </div>
           <div className="mt-8 pt-6 border-t border-[#D4AF37]/15 flex flex-wrap items-center gap-3">
             <button type="button" onClick={handleCopy} className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] text-[#070B14] font-semibold text-sm inline-flex items-center gap-2 hover:brightness-110 transition cursor-pointer">
