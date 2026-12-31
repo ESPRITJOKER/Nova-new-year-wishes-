@@ -1,0 +1,22 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Environment & secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+
+# Vercel & Supabase local state
+.vercel/
+supabase/.temp/
+
+# Logs & OS junk
+*.log
+npm-debug.log*
+.DS_Store
+
+# Legacy single-file prototype (contains wish copy & old hardcoded PIN)
+2027 Wish Hub — Interactive New Year App.jsx
