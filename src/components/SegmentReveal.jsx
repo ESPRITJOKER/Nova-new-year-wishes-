@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, Check, Copy, Eye, Flame, Heart, Lock, MailOpen, MessageCircle, Send, Sparkles } from 'lucide-react';
 import { CREATOR_WHATSAPP_NUMBER, SEGMENT_KEYS, SEGMENT_META, UI_COPY } from '../data/wishes.js';
-import { fetchWish } from '../lib/api.js';
+import { fetchWish, syncServerClock } from '../lib/api.js';
 
 export default function SegmentReveal({
   lang,
@@ -29,8 +29,13 @@ export default function SegmentReveal({
   const openTimerRef = useRef(null);
   const replyTimerRef = useRef(null);
   const copiedTimerRef = useRef(null);
+  const requestSeqRef = useRef(0);
+  const wishLangRef = useRef(null);
 
   const displayName = (visitorName || '').trim();
+
+  const latestRef = useRef({ lang, forcedTier, creatorPreview, creatorPin, visitorName, t });
+  latestRef.current = { lang, forcedTier, creatorPreview, creatorPin, visitorName, t };
 
   useEffect(() => {
     return () => {
@@ -40,8 +45,11 @@ export default function SegmentReveal({
     };
   }, []);
 
-  // Reset envelope when visitor identity changes
+  // Reset envelope when visitor identity changes (invalidate in-flight requests/timers too)
   useEffect(() => {
+    requestSeqRef.current += 1;
+    wishLangRef.current = null;
+    clearTimeout(openTimerRef.current);
     setEnvelopePhase('sealed');
     setWish(null);
     setReplyText('');
@@ -49,37 +57,67 @@ export default function SegmentReveal({
     setSending(false);
     setReplyError('');
     setLoadError('');
+    setLoadingWish(false);
   }, [visitorName]);
 
-  const loadWish = async (tierOverride = forcedTier) => {
+  const loadWish = useCallback(async (tierOverride) => {
+    const seq = ++requestSeqRef.current;
+    const cur = latestRef.current;
+    const effectiveTier = tierOverride !== undefined ? tierOverride : cur.forcedTier;
     setLoadingWish(true);
     setLoadError('');
     try {
-      const data = await fetchWish({ name: visitorName || '', lang, tier: tierOverride || '', pin: creatorPreview ? creatorPin : '' });
+      const data = await fetchWish({
+        name: cur.visitorName || '',
+        lang: cur.lang,
+        tier: effectiveTier || '',
+        pin: cur.creatorPreview ? cur.creatorPin : '',
+      });
+      if (seq !== requestSeqRef.current) return null; // stale response — never overwrite newer state
+
       if (data?.wish) {
+        wishLangRef.current = cur.lang;
         setWish(data.wish);
         return data.wish;
       }
-      // locked by server clock (or missing payload)
-      setWish(null);
-      if (data && data.unlocked === false) setLoadError(t.stillLocked);
+
+      // Locked by server clock (or missing payload): keep any existing wish, show status, re-sync clock
+      if (data && data.unlocked === false) {
+        setLoadError(cur.t.stillLocked);
+        syncServerClock(true).catch(() => {});
+      } else {
+        setLoadError(cur.lang === 'fr' ? 'Impossible de charger le message. Réessayez.' : 'Could not load the message. Please try again.');
+      }
       return null;
-    } catch (e) {
-      setLoadError(lang === 'fr' ? 'Impossible de charger le message. Réessayez.' : 'Could not load the message. Please try again.');
+    } catch {
+      if (seq !== requestSeqRef.current) return null;
+      setLoadError(cur.lang === 'fr' ? 'Impossible de charger le message. Réessayez.' : 'Could not load the message. Please try again.');
       return null;
     } finally {
-      setLoadingWish(false);
+      if (seq === requestSeqRef.current) setLoadingWish(false);
     }
-  };
+  }, []);
 
-  // When creator switches segment in preview mode after reveal, refetch.
+  // Refetch an already-revealed letter when:
+  // - language changes (for EVERYONE, spec §3.2 — no fireworks on language switch)
+  // - forced tier changes in Creator Preview (with fireworks burst)
+  // - an in-flight open resolves with a different language than current
+  const prevSyncRef = useRef({ lang, forcedTier, creatorPreview });
   useEffect(() => {
-    if (creatorPreview && envelopePhase === 'revealed') {
+    const prev = prevSyncRef.current;
+    const langChanged = prev.lang !== lang;
+    const tierChanged = prev.forcedTier !== forcedTier;
+    prevSyncRef.current = { lang, forcedTier, creatorPreview };
+
+    if (envelopePhase !== 'revealed') return;
+    const langMismatch = Boolean(wishLangRef.current && wishLangRef.current !== lang);
+    if (langChanged || langMismatch) {
+      loadWish(forcedTier);
+    } else if (tierChanged && creatorPreview) {
       loadWish(forcedTier);
       onTriggerBurst?.();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [forcedTier, lang]);
+  }, [lang, forcedTier, envelopePhase, creatorPreview, loadWish, onTriggerBurst]);
 
   const handleOpenEnvelope = async () => {
     if (envelopePhase !== 'sealed' || loadingWish) return;
@@ -92,7 +130,7 @@ export default function SegmentReveal({
         setEnvelopePhase('revealed');
         onReveal?.(loaded.tier);
       } else {
-        // Not unlocked (shouldn't happen when UI shows unlocked) or error: reseal
+        // Not unlocked or error: reseal
         setEnvelopePhase('sealed');
       }
     }, 520);
@@ -258,6 +296,7 @@ export default function SegmentReveal({
             </div>
             <span className="font-serif italic text-sm text-[#D4AF37]/80">2027</span>
           </div>
+          {loadError && <p className="mt-6 text-xs text-red-300" role="status">{loadError}</p>}
           <div className="mt-8 pt-6 border-t border-[#D4AF37]/15 flex flex-wrap items-center gap-3">
             <button type="button" onClick={handleCopy} className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] text-[#070B14] font-semibold text-sm inline-flex items-center gap-2 hover:brightness-110 transition cursor-pointer">
               {copied ? (<><Check className="w-4 h-4" /><span>{t.copiedBtn}</span></>) : (<><Copy className="w-4 h-4" /><span>{t.copyBtn}</span></>)}

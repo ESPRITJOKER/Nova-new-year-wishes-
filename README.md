@@ -44,8 +44,16 @@ Optional:
   - `tier` override is ignored unless a valid `pin` is provided.
 - `POST /api/verify-pin` with JSON `{ "pin": "..." }` → `{ "ok": boolean }`.
 
+## Visitor letter & midnight behavior
+- **Personal links & persistence:** `/?name=Gloria` pre-fills and restores Gloria's letter from the URL; otherwise the last name is remembered in `localStorage` (`nova_wish_name`) and language in `nova_wish_lang` (all storage wrapped in `try/catch` for WhatsApp in-app browsers / private mode). Keep the envelope's one-tap open so `mark_submission_revealed` fires accurately.
+- **No duplicate rows:** repeat submissions for the same normalized name within 10 minutes are deduplicated (`localStorage` `nova_last_submission` + in-memory stamp); reminder state still updates via `mark_submission_reminder`.
+- **Instant FR/EN translation:** toggling FR/EN after opening the letter refetches the letter for everyone (race-guarded so stale responses never overwrite a newer language; background failures keep the current letter visible).
+- **Server-synced clock:** `src/lib/api.js` maintains a `clockOffsetMs` from `serverNow` (round-trip midpoint, `cache: 'no-store'`) used by the countdown, midnight flip, and notification timers; `visibilitychange`/`focus`/`pageshow` refresh `nowMs` immediately and re-sync (30s throttle, 5 min periodic sync). If the server reports `unlocked: false`, the client re-syncs and re-seals automatically.
+- **Reminders:** `.ics` (`lettre-de-nova-2027.ics`) includes both a **23:55** (`TRIGGER:-PT5M`) and a **00:00 sharp** (`TRIGGER:PT0S`) `VALARM`, plus a tappable `URL` (with `?name=`) to the site. Browser notifications re-arm on load/wake without re-prompting when permission is already granted, use `tag: 'nova-midnight-2027'`, and fire a deduplicated catch-up if the tab wakes within 2h after midnight. (Browser notifications still require the browser/tab process to run; `.ics` calendar alarms work with browser closed and screen off.)
+
 ## Admin dashboard (`/admin`)
 - Protected by **Supabase Auth** email/password login (separate from the Creator Preview PIN).
+- **Messages pour toi** inbox shows every private reply (not just the latest per person) with per-message and per-person read/unread toggles and CSV export of all messages.
 - Displays real unique visitors, reminders, reveals, replies, segment breakdown, live activity feed, and searchable/filterable tracker.
 - Realtime `postgres_changes` subscriptions update metrics automatically; **Refresh** button re-fetches manually.
 - CSV export includes UTF-8 BOM, proper quote escaping and spreadsheet-formula injection protection.

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Lock, LogOut, Menu, Sparkles, Unlock, X } from 'lucide-react';
 import { MIDNIGHT_2027_WAT_MS, SEGMENT_META, UI_COPY, normalizeName } from './data/wishes.js';
 import { downloadMidnightICS } from './utils/ics.js';
-import { fetchWish } from './lib/api.js';
+import { fetchWish, getSyncedNowMs, onClockSync, syncServerClock } from './lib/api.js';
 import { supabase, SUPABASE_ENABLED } from './lib/supabase.js';
 import { buildAdminData } from './lib/admin-data.js';
 import NuitDoreeCanvas from './components/NuitDoreeCanvas.jsx';
@@ -19,8 +19,8 @@ function getViewFromPath() {
 
 function navigateView(nextView) {
   if (typeof window === 'undefined') return;
-  const path = nextView === 'admin' ? '/admin' : '/';
-  if (window.location.pathname !== path) window.history.pushState({}, '', path);
+  const path = nextView === 'admin' ? '/admin' : `/${window.location.search || ''}`;
+  if (`${window.location.pathname}${window.location.search}` !== path) window.history.pushState({}, '', path);
 }
 
 function toNormalized(raw) {
@@ -29,22 +29,160 @@ function toNormalized(raw) {
   return norm.slice(0, 120);
 }
 
+// --- Storage keys & safe WebView/private-mode helpers ---
+const NAME_STORAGE_KEY = 'nova_wish_name';
+const LANG_STORAGE_KEY = 'nova_wish_lang';
+const REMINDER_STORAGE_KEY = 'nova_reminder_armed';
+const DEDUPE_STORAGE_KEY = 'nova_last_submission';
+const NOTIFY_FIRED_KEY = 'nova_notified_midnight_2027';
+const DEDUPE_WINDOW_MS = 10 * 60 * 1000; // 10 min
+const NOTIFY_CATCHUP_WINDOW_MS = 2 * 60 * 60 * 1000; // 2h after midnight
+
+let memLastSubmission = { norm: '', at: 0 };
+
+function safeGetStorage(kind, key) {
+  try {
+    if (typeof window === 'undefined') return null;
+    const store = window[kind];
+    return store ? store.getItem(key) : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeSetStorage(kind, key, value) {
+  try {
+    if (typeof window === 'undefined') return;
+    const store = window[kind];
+    if (!store) return;
+    if (value === null || value === undefined) store.removeItem(key);
+    else store.setItem(key, value);
+  } catch {}
+}
+
+function getNameFromUrl() {
+  if (typeof window === 'undefined') return '';
+  try {
+    return (new URLSearchParams(window.location.search).get('name') || '').trim().slice(0, 80);
+  } catch {
+    return '';
+  }
+}
+
+function syncUrlName(name) {
+  if (typeof window === 'undefined') return;
+  if (window.location.pathname.startsWith('/admin')) return;
+  try {
+    const url = new URL(window.location.href);
+    if (name) url.searchParams.set('name', name);
+    else url.searchParams.delete('name');
+    const next = `${url.pathname}${url.search}${url.hash}`;
+    if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== next) {
+      window.history.replaceState({}, '', next);
+    }
+  } catch {}
+}
+
+function buildLetterLink(name) {
+  if (typeof window === 'undefined') return '';
+  const origin = window.location.origin || '';
+  const clean = String(name || '').trim();
+  return clean ? `${origin}/?name=${encodeURIComponent(clean)}` : `${origin}/`;
+}
+
+function readInitialName() {
+  const fromUrl = getNameFromUrl();
+  if (fromUrl) return fromUrl;
+  return (safeGetStorage('localStorage', NAME_STORAGE_KEY) || '').trim().slice(0, 80);
+}
+
+function readInitialLang() {
+  const saved = safeGetStorage('localStorage', LANG_STORAGE_KEY);
+  return saved === 'en' || saved === 'fr' ? saved : 'fr';
+}
+
+function readInitialReminderArmed() {
+  return safeGetStorage('localStorage', REMINDER_STORAGE_KEY) === '1';
+}
+
+function hasNotificationFired() {
+  return safeGetStorage('localStorage', NOTIFY_FIRED_KEY) === '1';
+}
+
+function shouldRecordSubmission(norm) {
+  const now = Date.now();
+  if (memLastSubmission.norm === norm && now - memLastSubmission.at < DEDUPE_WINDOW_MS) return false;
+  const raw = safeGetStorage('localStorage', DEDUPE_STORAGE_KEY);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed?.norm === norm && now - Number(parsed.at || 0) < DEDUPE_WINDOW_MS) return false;
+    } catch {}
+  }
+  const stamp = { norm, at: now };
+  memLastSubmission = stamp;
+  safeSetStorage('localStorage', DEDUPE_STORAGE_KEY, JSON.stringify(stamp));
+  return true;
+}
+
+function clearDedupeStamp(norm) {
+  if (memLastSubmission.norm === norm) memLastSubmission = { norm: '', at: 0 };
+  const raw = safeGetStorage('localStorage', DEDUPE_STORAGE_KEY);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed?.norm === norm) safeSetStorage('localStorage', DEDUPE_STORAGE_KEY, null);
+    } catch {}
+  }
+}
+
+async function resolveVisitorTier(name, lang, pin = '') {
+  let tier = 'default';
+  let norm = toNormalized(name);
+  try {
+    const res = await fetchWish({ name, lang, pin });
+    if (res?.tier && SEGMENT_META[res.tier]) tier = res.tier;
+    if (res?.normalized && res.normalized.trim()) norm = res.normalized.slice(0, 120);
+  } catch {
+    // Fallback to default tier if API unreachable; wish fetch itself is required to open.
+  }
+  return { tier, norm };
+}
+
+function fireMidnightBrowserNotification(langCode) {
+  if (typeof window === 'undefined' || !('Notification' in window)) return false;
+  if (Notification.permission !== 'granted') return false;
+  if (hasNotificationFired()) return false;
+  const title = langCode === 'fr' ? '🥂 La lettre de Nova est ouverte !' : '🥂 Nova’s letter is open!';
+  const body = langCode === 'fr'
+    ? 'Il est minuit — viens lire le mot que Nova t’a écrit.'
+    : 'It’s midnight — come read the note Nova wrote for you.';
+  try {
+    new Notification(title, { body, tag: 'nova-midnight-2027' });
+    safeSetStorage('localStorage', NOTIFY_FIRED_KEY, '1');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export default function App() {
-  const [lang, setLang] = useState('fr');
+  const [lang, setLang] = useState(readInitialLang);
   const [view, setView] = useState(getViewFromPath);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(() => getSyncedNowMs());
   const [creatorPreview, setCreatorPreview] = useState(false);
   const [creatorPin, setCreatorPin] = useState('');
   const [showPinModal, setShowPinModal] = useState(false);
   const [pendingAction, setPendingAction] = useState(null); // 'preview' | 'previewTarget' | null
 
-  const [nameInput, setNameInput] = useState('');
-  const [activeName, setActiveName] = useState('');
+  const [initialName] = useState(readInitialName);
+  const [nameInput, setNameInput] = useState(initialName);
+  const [activeName, setActiveName] = useState(initialName);
   const [activeTier, setActiveTier] = useState('default');
   const [forcedTier, setForcedTier] = useState(null);
-  const [reminderArmed, setReminderArmed] = useState(false);
+  const [reminderArmed, setReminderArmed] = useState(readInitialReminderArmed);
 
   const [burstKey, setBurstKey] = useState(0);
   const [toast, setToast] = useState(null);
@@ -66,34 +204,120 @@ export default function App() {
   const lockClicksRef = useRef({ count: 0, timer: null });
   const reminderTimerRef = useRef(null);
   const refreshTimerRef = useRef(null);
-  const lastSubmissionRef = useRef({ norm: '', at: 0 });
   const pendingPreviewTargetRef = useRef(null);
   const prevMidnightRef = useRef(nowMs >= MIDNIGHT_2027_WAT_MS);
+  const nameInputRef = useRef(nameInput);
+  const activeNameRef = useRef(activeName);
+  const langRef = useRef(lang);
+  const viewRef = useRef(view);
+  const creatorPinRef = useRef(creatorPin);
+  const creatorPreviewRef = useRef(creatorPreview);
+  const reminderArmedRef = useRef(reminderArmed);
+  const nameRequestSeqRef = useRef(0);
+  const applyVisitorNameRef = useRef(null);
+
+  // Keep latest-value refs fresh for timers, wake handlers and effects
+  nameInputRef.current = nameInput;
+  activeNameRef.current = activeName;
+  langRef.current = lang;
+  viewRef.current = view;
+  creatorPinRef.current = creatorPin;
+  creatorPreviewRef.current = creatorPreview;
+  reminderArmedRef.current = reminderArmed;
 
   const t = UI_COPY[lang];
   const isMidnightReached = nowMs >= MIDNIGHT_2027_WAT_MS;
   const isUnlocked = isMidnightReached || creatorPreview;
 
+  const handleLangChange = useCallback((next) => {
+    const l = next === 'en' ? 'en' : 'fr';
+    setLang(l);
+    langRef.current = l;
+    safeSetStorage('localStorage', LANG_STORAGE_KEY, l);
+  }, []);
+
+  const handleTriggerBurst = useCallback(() => setBurstKey((k) => k + 1), []);
+
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
 
+  // Re-arm browser notification timer (no permission prompt) and fire catch-up if needed
+  const rearmReminderTimer = useCallback(() => {
+    clearTimeout(reminderTimerRef.current);
+    reminderTimerRef.current = null;
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
+    if (!reminderArmedRef.current) return;
+
+    const tick = () => {
+      const nowSynced = getSyncedNowMs();
+      const msLeft = MIDNIGHT_2027_WAT_MS - nowSynced;
+      if (msLeft > 0) {
+        reminderTimerRef.current = setTimeout(tick, Math.min(msLeft, 2147483647));
+        return;
+      }
+      if (nowSynced - MIDNIGHT_2027_WAT_MS <= NOTIFY_CATCHUP_WINDOW_MS) {
+        fireMidnightBrowserNotification(langRef.current);
+      }
+    };
+    tick();
+  }, []);
+
+  // Synced clock loop + server clock sync + wake/visibility listeners
   useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    setNowMs(getSyncedNowMs());
+    syncServerClock(true).then(() => setNowMs(getSyncedNowMs()));
+    rearmReminderTimer();
+
+    const id = setInterval(() => setNowMs(getSyncedNowMs()), 1000);
+    const fiveMinId = setInterval(() => { syncServerClock(true); }, 5 * 60 * 1000);
+    const unsubClock = onClockSync(() => setNowMs(getSyncedNowMs()));
+
+    const onWake = () => {
+      setNowMs(getSyncedNowMs());
+      rearmReminderTimer();
+      syncServerClock(false).then(() => setNowMs(getSyncedNowMs()));
+    };
+    const onVisibility = () => {
+      if (!document.visibilityState || document.visibilityState === 'visible') onWake();
+    };
+
+    window.addEventListener('focus', onWake);
+    window.addEventListener('pageshow', onWake);
+    document.addEventListener('visibilitychange', onVisibility);
+
     return () => {
       clearInterval(id);
+      clearInterval(fiveMinId);
       clearTimeout(reminderTimerRef.current);
       clearTimeout(lockClicksRef.current.timer);
       clearTimeout(refreshTimerRef.current);
+      unsubClock();
+      window.removeEventListener('focus', onWake);
+      window.removeEventListener('pageshow', onWake);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, []);
+  }, [rearmReminderTimer]);
 
   useEffect(() => {
-    const onPop = () => { setView(getViewFromPath()); setDrawerOpen(false); };
+    const onPop = () => {
+      setView(getViewFromPath());
+      setDrawerOpen(false);
+      const urlName = getNameFromUrl();
+      if (urlName) applyVisitorNameRef.current?.(urlName, { recordSubmission: false, showToast: false, updateUrl: false });
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
+  // Midnight transition: fireworks + auto-promote any typed-but-unsubmitted name
   useEffect(() => {
-    if (isMidnightReached && !prevMidnightRef.current) setBurstKey((k) => k + 1);
+    if (isMidnightReached && !prevMidnightRef.current) {
+      setBurstKey((k) => k + 1);
+      if (!activeNameRef.current) {
+        const typed = nameInputRef.current.trim();
+        if (typed) applyVisitorNameRef.current?.(typed, { recordSubmission: true, showToast: true });
+      }
+    }
     prevMidnightRef.current = isMidnightReached;
   }, [isMidnightReached]);
 
@@ -166,85 +390,116 @@ export default function App() {
     };
   }, [session, view, refreshAdminData]);
 
-  const handleSetReminder = useCallback(async () => {
-    const rawName = (activeName || nameInput || '').trim().slice(0, 80);
-    downloadMidnightICS(lang, rawName);
-    setReminderArmed(true);
-
-    if (supabase) {
-      const norm = toNormalized(rawName);
-      try {
-        if (rawName && lastSubmissionRef.current.norm !== norm) {
-          const { error } = await supabase.from('submissions').insert({
-            typed_name: rawName,
-            normalized_name: norm,
-            matched_tier: activeTier || 'default',
-            language: lang === 'fr' ? 'FR' : 'EN',
-            reminder_enabled: true,
-          });
-          if (!error) lastSubmissionRef.current = { norm, at: Date.now() };
-        } else if (norm) {
-          await supabase.rpc('mark_submission_reminder', { p_normalized_name: norm });
+  const persistVisitorSubmission = useCallback(async (cleaned, tier, norm, { reminderEnabled = false } = {}) => {
+    if (!supabase || !cleaned || !norm) return;
+    const langCode = langRef.current === 'fr' ? 'FR' : 'EN';
+    const canInsert = shouldRecordSubmission(norm); // dedupe BEFORE any await/network insert
+    try {
+      if (canInsert) {
+        const { error } = await supabase.from('submissions').insert({
+          typed_name: cleaned,
+          normalized_name: norm,
+          matched_tier: tier || 'default',
+          language: langCode,
+          reminder_enabled: Boolean(reminderEnabled),
+        });
+        if (error) {
+          console.warn('Submission insert warning:', error.message);
+          clearDedupeStamp(norm);
         }
-      } catch (err) {
-        console.warn('Reminder persistence warning:', err);
+      } else if (reminderEnabled) {
+        await supabase.rpc('mark_submission_reminder', { p_normalized_name: norm });
       }
+    } catch (err) {
+      console.warn('Submission persistence warning:', err);
+      if (canInsert) clearDedupeStamp(norm);
+    }
+  }, []);
+
+  // Shared helper for manual submit, initial URL/storage restore, popstate and midnight auto-promotion
+  const applyVisitorName = useCallback(async (raw, {
+    recordSubmission: doRecord = true,
+    showToast: doToast = true,
+    updateUrl = true,
+    persist = true,
+  } = {}) => {
+    const cleaned = String(raw || '').trim().slice(0, 80);
+    if (!cleaned) return;
+    const seq = ++nameRequestSeqRef.current;
+    setActiveName(cleaned);
+    activeNameRef.current = cleaned;
+    setNameInput(cleaned);
+    nameInputRef.current = cleaned;
+    setForcedTier(null);
+
+    if (persist) safeSetStorage('localStorage', NAME_STORAGE_KEY, cleaned);
+    if (updateUrl && viewRef.current === 'public') syncUrlName(cleaned);
+
+    const langSnapshot = langRef.current;
+    const pin = creatorPreviewRef.current ? creatorPinRef.current : '';
+    const { tier, norm } = await resolveVisitorTier(cleaned, langSnapshot, pin);
+
+    if (seq === nameRequestSeqRef.current) setActiveTier(tier);
+    if (doRecord) {
+      await persistVisitorSubmission(cleaned, tier, norm, { reminderEnabled: reminderArmedRef.current });
+    }
+    if (doToast && seq === nameRequestSeqRef.current) {
+      showToast(langSnapshot === 'fr' ? `La lettre de Nova t’attend, ${cleaned}` : `Nova’s letter is waiting for you, ${cleaned}`, 'gold');
+    }
+  }, [persistVisitorSubmission, showToast]);
+
+  applyVisitorNameRef.current = applyVisitorName;
+
+  // On mount: restore initial name tier (+ record submission if opened via explicit ?name= link)
+  useEffect(() => {
+    if (!initialName) return;
+    const fromUrl = Boolean(getNameFromUrl());
+    applyVisitorNameRef.current?.(initialName, {
+      recordSubmission: fromUrl,
+      showToast: false,
+      updateUrl: !fromUrl,
+      persist: true,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleSetReminder = useCallback(async () => {
+    const rawName = (activeNameRef.current || nameInputRef.current || '').trim().slice(0, 80);
+    const letterUrl = buildLetterLink(rawName);
+    downloadMidnightICS(langRef.current, rawName, letterUrl);
+    setReminderArmed(true);
+    reminderArmedRef.current = true;
+    safeSetStorage('localStorage', REMINDER_STORAGE_KEY, '1');
+
+    if (rawName) {
+      const cleaned = rawName;
+      resolveVisitorTier(cleaned, langRef.current, creatorPreviewRef.current ? creatorPinRef.current : '')
+        .then(({ tier, norm }) => {
+          if (!activeNameRef.current && toNormalized(nameInputRef.current) === norm) setActiveTier(tier);
+          return persistVisitorSubmission(cleaned, tier, norm, { reminderEnabled: true });
+        })
+        .catch((err) => console.warn('Reminder persistence warning:', err));
     }
 
-    const msLeft = MIDNIGHT_2027_WAT_MS - Date.now();
-    if (typeof window !== 'undefined' && 'Notification' in window && msLeft > 0) {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
       try {
-        const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
-        if (perm === 'granted') {
-          clearTimeout(reminderTimerRef.current);
-          reminderTimerRef.current = setTimeout(() => {
-            try {
-              new Notification(lang === 'fr' ? '🥂 La lettre de Nova est ouverte !' : '🥂 Nova’s letter is open!', {
-                body: lang === 'fr' ? 'Il est minuit — viens lire le mot que Nova t’a écrit.' : 'It’s midnight — come read the note Nova wrote for you.',
-              });
-            } catch {}
-          }, Math.min(msLeft, 2147483647));
+        const msLeft = MIDNIGHT_2027_WAT_MS - getSyncedNowMs();
+        let perm = Notification.permission;
+        if (perm !== 'granted' && msLeft > 0) {
+          perm = await Notification.requestPermission();
         }
+        if (perm === 'granted') rearmReminderTimer();
       } catch {}
     }
+
     showToast(t.reminderToast, 'emerald');
-  }, [activeName, nameInput, lang, showToast, t.reminderToast, activeTier]);
+  }, [persistVisitorSubmission, rearmReminderTimer, showToast, t.reminderToast]);
 
   const handleNameSubmit = async (e) => {
     e.preventDefault();
     const cleaned = nameInput.trim().slice(0, 80);
     if (!cleaned) return;
-    setActiveName(cleaned);
-    setForcedTier(null);
-
-    let tier = 'default';
-    let norm = toNormalized(cleaned);
-    try {
-      const res = await fetchWish({ name: cleaned, lang, pin: creatorPreview ? creatorPin : '' });
-      if (res?.tier && SEGMENT_META[res.tier]) tier = res.tier;
-      if (res?.normalized && res.normalized.trim()) norm = res.normalized.slice(0, 120);
-    } catch {
-      // Fallback to default tier if API unreachable; wish fetch itself is required to open.
-    }
-    setActiveTier(tier);
-
-    if (supabase) {
-      lastSubmissionRef.current = { norm, at: Date.now() };
-      try {
-        const { error } = await supabase.from('submissions').insert({
-          typed_name: cleaned,
-          normalized_name: norm,
-          matched_tier: tier,
-          language: lang === 'fr' ? 'FR' : 'EN',
-          reminder_enabled: reminderArmed,
-        });
-        if (error) console.warn('Submission insert warning:', error.message);
-      } catch (err) {
-        console.warn('Submission insert warning:', err);
-      }
-    }
-
-    showToast(lang === 'fr' ? `La lettre de Nova t’attend, ${cleaned}` : `Nova’s letter is waiting for you, ${cleaned}`, 'gold');
+    applyVisitorName(cleaned, { recordSubmission: true, showToast: true, updateUrl: true, persist: true });
   };
 
   const handleLockBadgeClick = () => {
@@ -278,11 +533,14 @@ export default function App() {
 
   const applyVisitorPreview = (name, tier) => {
     setActiveName(name);
+    activeNameRef.current = name;
     setNameInput(name);
+    nameInputRef.current = name;
     setForcedTier(tier || 'default');
     setActiveTier(tier || 'default');
     setView('public');
     navigateView('public');
+    if (name) syncUrlName(name);
     setBurstKey((k) => k + 1);
   };
 
@@ -353,7 +611,7 @@ export default function App() {
   }, [activeName, lang, showToast, t.replySuccess, t.replyError]);
 
   const handlePreviewVisitorFromAdmin = (name, tier) => {
-    if (creatorPreview || Date.now() >= MIDNIGHT_2027_WAT_MS) {
+    if (creatorPreview || getSyncedNowMs() >= MIDNIGHT_2027_WAT_MS) {
       applyVisitorPreview(name, tier);
       return;
     }
@@ -414,7 +672,7 @@ export default function App() {
           </div>
           <div className="hidden md:flex shrink-0"><CountdownPill nowMs={nowMs} lang={lang} /></div>
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <LanguageToggle lang={lang} onChange={setLang} compact />
+            <LanguageToggle lang={lang} onChange={handleLangChange} compact />
             {creatorPreview && (
               <button type="button" role="switch" aria-checked={creatorPreview} onClick={handleToggleCreatorPreview} className="inline-flex items-center gap-2 h-10 px-3.5 rounded-full border border-emerald-400/45 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer">
                 <Unlock className="w-3.5 h-3.5" />
@@ -551,7 +809,7 @@ export default function App() {
                 creatorPreview={creatorPreview}
                 creatorPin={creatorPin}
                 onReveal={handleReveal}
-                onTriggerBurst={() => setBurstKey((k) => k + 1)}
+                onTriggerBurst={handleTriggerBurst}
                 onSubmitReply={handleSubmitReply}
                 reminderArmed={reminderArmed}
                 onSetReminder={handleSetReminder}
