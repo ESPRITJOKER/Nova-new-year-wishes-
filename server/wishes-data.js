@@ -86,6 +86,13 @@ export function resolveSegmentByName(rawName) {
   if (ALIAS_MAP[normalized]) return { normalized, ...ALIAS_MAP[normalized] };
   const tokens = normalized.split(' ').filter(Boolean);
   for (const token of tokens) { if (ALIAS_MAP[token]) return { normalized, ...ALIAS_MAP[token] }; }
+  // Also match multi-word nicknames (e.g. "cutie pie") inside a longer phrase.
+  for (let size = 2; size <= Math.min(tokens.length, 4); size += 1) {
+    for (let i = 0; i + size <= tokens.length; i += 1) {
+      const phrase = tokens.slice(i, i + size).join(' ');
+      if (ALIAS_MAP[phrase]) return { normalized, ...ALIAS_MAP[phrase] };
+    }
+  }
   return { normalized, tier: 'default' };
 }
 
