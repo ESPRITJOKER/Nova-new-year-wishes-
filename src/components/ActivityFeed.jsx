@@ -86,6 +86,9 @@ export default function ActivityFeed({ activities = [], lang, nowMs }) {
       </div>
 
       <ul className="space-y-3 overflow-y-auto max-h-[300px] pr-1">
+        {activities.length === 0 && (
+          <li className="py-10 text-center text-sm text-[#94A3B8]">{t.noActivityYet}</li>
+        )}
         {activities.slice(0, 7).map((item, idx) => (
           <li
             key={item.id}

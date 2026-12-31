@@ -4,12 +4,13 @@ import {
   CheckCheck,
   Download,
   Eye,
+  LogOut,
   MoreHorizontal,
   RotateCcw,
   Search,
 } from 'lucide-react';
 import { SEGMENT_KEYS, SEGMENT_META, UI_COPY } from '../data/wishes.js';
-import { computeMetrics } from '../data/store.js';
+import { computeMetrics } from '../lib/admin-data.js';
 import ActivityFeed from './ActivityFeed.jsx';
 
 /**
@@ -186,13 +187,16 @@ function formatTableDate(ts, lang) {
 }
 
 export default function AdminDashboard({
-  store,
+  entries = [],
+  activities = [],
   lang,
   nowMs,
   isMidnightReached,
   creatorPreview,
   onToggleRead,
-  onResetDemo,
+  onRefresh,
+  refreshing = false,
+  onSignOut,
   onPreviewVisitor,
 }) {
   const t = UI_COPY[lang];
@@ -201,7 +205,7 @@ export default function AdminDashboard({
   const [langFilter, setLangFilter] = useState('all');
   const [hoveredSeg, setHoveredSeg] = useState(null);
 
-  const metrics = useMemo(() => computeMetrics(store), [store]);
+  const metrics = useMemo(() => computeMetrics(entries), [entries]);
 
   const segmentSeries = useMemo(() => {
     return SEGMENT_KEYS.map((key) => ({
@@ -218,7 +222,7 @@ export default function AdminDashboard({
 
   const filteredEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return [...store.entries]
+    return [...entries]
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .filter((entry) => {
         if (tierFilter !== 'all' && entry.tier !== tierFilter) return false;
@@ -231,28 +235,35 @@ export default function AdminDashboard({
           (entry.replyText || '').toLowerCase().includes(q)
         );
       });
-  }, [store.entries, search, tierFilter, langFilter, lang]);
+  }, [entries, search, tierFilter, langFilter, lang]);
 
   const handleExportCsv = () => {
     const header = ['Name', 'Segment', 'Language', 'Status', 'Reminder', 'Replied', 'ReplyMessage', 'UpdatedAt'];
+    const safeCell = (val) => {
+      let str = String(val ?? "");
+      if (/^[=+\-@]/.test(str)) str = "'" + str;
+      return str.replace(/"/g, '""');
+    };
     const rows = filteredEntries.map((e) => [
-      `"${String(e.name).replace(/"/g, '""')}"`,
-      e.tier,
-      e.lang.toUpperCase(),
-      e.status,
+      `"${safeCell(e.name)}"`,
+      safeCell(e.tier),
+      safeCell(String(e.lang || '').toUpperCase()),
+      safeCell(e.status),
       e.reminder ? 'yes' : 'no',
       e.replied ? 'yes' : 'no',
-      `"${String(e.replyText || '').replace(/"/g, '""')}"`,
+      `"${safeCell(e.replyText || '')}"`,
       new Date(e.updatedAt).toISOString(),
     ]);
     const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `voeux-2027-export-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const kpis = [
@@ -389,7 +400,7 @@ export default function AdminDashboard({
         </section>
 
         <div className="lg:col-span-5">
-          <ActivityFeed activities={store.activities} lang={lang} nowMs={nowMs} />
+          <ActivityFeed activities={activities} lang={lang} nowMs={nowMs} />
         </div>
       </div>
 
@@ -410,15 +421,27 @@ export default function AdminDashboard({
                 <Download className="w-3.5 h-3.5" />
                 <span>{t.exportCsv}</span>
               </button>
-              {onResetDemo && (
+              {onRefresh && (
                 <button
                   type="button"
-                  onClick={onResetDemo}
-                  title={t.resetDemo}
+                  onClick={onRefresh}
+                  disabled={refreshing}
+                  title={t.refresh}
+                  className="min-h-[40px] px-3 py-2 rounded-xl border border-white/10 bg-white/5 text-[#94A3B8] hover:text-[#F5F0E6] text-xs inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+                >
+                  <RotateCcw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                  <span className="hidden sm:inline">{refreshing ? t.loading : t.refresh}</span>
+                </button>
+              )}
+              {onSignOut && (
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  title={t.logout}
                   className="min-h-[40px] px-3 py-2 rounded-xl border border-white/10 bg-white/5 text-[#94A3B8] hover:text-[#F5F0E6] text-xs inline-flex items-center gap-1.5 transition cursor-pointer"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{t.resetDemo}</span>
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{t.logout}</span>
                 </button>
               )}
             </div>
@@ -569,7 +592,7 @@ export default function AdminDashboard({
                             {entry.replied && (
                               <button
                                 type="button"
-                                onClick={() => onToggleRead(entry.id)}
+                                onClick={() => onToggleRead(entry.replyId, !entry.replyRead)}
                                 title={entry.replyRead ? t.markUnread : t.markRead}
                                 aria-label={entry.replyRead ? t.markUnread : t.markRead}
                                 className="min-w-[36px] min-h-[36px] rounded-lg border border-white/10 bg-white/[0.03] hover:border-emerald-400/40 text-[#94A3B8] hover:text-emerald-300 flex items-center justify-center transition cursor-pointer"
@@ -673,7 +696,7 @@ export default function AdminDashboard({
                       {entry.replied && (
                         <button
                           type="button"
-                          onClick={() => onToggleRead(entry.id)}
+                          onClick={() => onToggleRead(entry.replyId, !entry.replyRead)}
                           className="min-h-[44px] px-4 rounded-xl border border-white/10 bg-white/[0.03] text-[#94A3B8] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <CheckCheck className="w-3.5 h-3.5" />

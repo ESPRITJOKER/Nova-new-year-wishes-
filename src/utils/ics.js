@@ -1,3 +1,11 @@
+function escapeICS(value = '') {
+  return String(value)
+    .replace(/\\/g, '\\\\')
+    .replace(/\r?\n/g, '\\n')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,');
+}
+
 /**
  * Generates and downloads an .ics calendar event for Midnight 2027 (Africa/Douala WAT = UTC+1)
  * Event start: 2026-12-31T23:00:00Z (2027-01-01T00:00:00+01:00)
@@ -14,6 +22,7 @@ export function downloadMidnightICS(lang = 'fr', name = '') {
       ? 'Il est minuit à Douala (WAT) ! Ouvre ton lien Vœux 2027 — Nuit Dorée pour révéler ton message.'
       : 'It is midnight in Douala (WAT)! Open your Wishes 2027 — Golden Night link to reveal your message.';
 
+  const uid = `voeux-2027-${Date.now()}@nuit-doree.local`;
   const ics = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -21,16 +30,16 @@ export function downloadMidnightICS(lang = 'fr', name = '') {
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
-    'UID:voeux-2027-douala-wat@nuit-doree.local',
-    'DTSTAMP:20261231T120000Z',
+    `UID:${escapeICS(uid)}`,
+    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}`,
     'DTSTART:20261231T230000Z',
     'DTEND:20261231T233000Z',
-    `SUMMARY:${summary}`,
-    `DESCRIPTION:${desc}`,
+    `SUMMARY:${escapeICS(summary)}`,
+    `DESCRIPTION:${escapeICS(desc)}`,
     'BEGIN:VALARM',
     'TRIGGER:-PT5M',
     'ACTION:DISPLAY',
-    `DESCRIPTION:${summary}`,
+    `DESCRIPTION:${escapeICS(summary)}`,
     'END:VALARM',
     'END:VEVENT',
     'END:VCALENDAR',
@@ -44,5 +53,5 @@ export function downloadMidnightICS(lang = 'fr', name = '') {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

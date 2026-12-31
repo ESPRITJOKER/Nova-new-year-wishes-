@@ -1,12 +1,9 @@
 /**
- * PUBLIC CLIENT METADATA ONLY
- * ----------------------------------------------------------------------------
- * Wish copy, personal alias dictionaries, and Creator PIN verification live
- * strictly on the server inside /api/ so zero secrets or pre-midnight texts
- * appear in the browser JavaScript bundle.
+ * Target: January 1, 2027 00:00:00 WAT (Africa/Douala = UTC+1)
+ * Equivalent UTC instant: 2026-12-31T23:00:00Z
  */
 export const MIDNIGHT_2027_WAT_MS = Date.parse('2027-01-01T00:00:00+01:00');
-export const CREATOR_WHATSAPP_NUMBER = import.meta.env?.VITE_WHATSAPP_NUMBER || '';
+export const CREATOR_WHATSAPP_NUMBER = (import.meta.env.VITE_WHATSAPP_NUMBER || '').replace(/\D/g, '');
 
 export const SEGMENT_KEYS = [
   'love',
@@ -20,78 +17,14 @@ export const SEGMENT_KEYS = [
 ];
 
 export const SEGMENT_META = {
-  love: {
-    key: 'love',
-    label: { fr: 'Romance', en: 'Romance' },
-    short: { fr: 'Romance', en: 'Romance' },
-    color: '#E7C873',
-    barClass: 'bar-gold-gradient',
-    badgeClass: 'bg-[#D4AF37]/15 text-[#F3E5AB] border-[#D4AF37]/40',
-    sampleName: 'Gloria / Zey',
-  },
-  best_friend: {
-    key: 'best_friend',
-    label: { fr: 'Meilleures amies', en: 'Best Friends' },
-    short: { fr: 'Amies', en: 'Besties' },
-    color: '#D4AF37',
-    barClass: 'bar-gold-gradient',
-    badgeClass: 'bg-amber-400/15 text-amber-200 border-amber-300/35',
-    sampleName: 'Abibie',
-  },
-  absence: {
-    key: 'absence',
-    label: { fr: 'Absence & Pensée', en: 'Absence & Thoughts' },
-    short: { fr: 'Absence', en: 'Absence' },
-    color: '#C79F38',
-    barClass: 'bar-gold-gradient',
-    badgeClass: 'bg-[#C79F38]/15 text-[#F3E5AB] border-[#C79F38]/35',
-    sampleName: 'Catherine',
-  },
-  growth: {
-    key: 'growth',
-    label: { fr: 'Croissance', en: 'Growth' },
-    short: { fr: 'Croissance', en: 'Growth' },
-    color: '#10B981',
-    barClass: 'bar-emerald-gradient',
-    badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35',
-    sampleName: 'Lorna (Chine)',
-  },
-  flirt: {
-    key: 'flirt',
-    label: { fr: 'Flirt', en: 'Flirt' },
-    short: { fr: 'Flirt', en: 'Flirt' },
-    color: '#F3E5AB',
-    barClass: 'bar-gold-gradient',
-    badgeClass: 'bg-[#F3E5AB]/10 text-[#F3E5AB] border-[#F3E5AB]/30',
-    sampleName: 'Mia',
-  },
-  mentor: {
-    key: 'mentor',
-    label: { fr: 'Mentors', en: 'Mentors' },
-    short: { fr: 'Mentors', en: 'Mentors' },
-    color: '#B89738',
-    barClass: 'bar-gold-gradient',
-    badgeClass: 'bg-amber-500/15 text-[#F3E5AB] border-amber-400/40',
-    sampleName: 'Andy (Mentor)',
-  },
-  bro: {
-    key: 'bro',
-    label: { fr: 'Bros', en: 'Bros' },
-    short: { fr: 'Bros', en: 'Bros' },
-    color: '#22D3EE',
-    barClass: 'bar-cyan-gradient',
-    badgeClass: 'bg-cyan-500/15 text-cyan-200 border-cyan-400/35',
-    sampleName: 'Franky',
-  },
-  default: {
-    key: 'default',
-    label: { fr: 'Défaut', en: 'Default' },
-    short: { fr: 'Défaut', en: 'Default' },
-    color: '#475569',
-    barClass: 'bar-slate-gradient',
-    badgeClass: 'bg-slate-500/20 text-slate-300 border-slate-400/30',
-    sampleName: 'Invité(e)',
-  },
+  love: { key: 'love', label: { fr: 'Romance', en: 'Romance' }, short: { fr: 'Romance', en: 'Romance' }, color: '#E7C873', barClass: 'bar-gold-gradient', badgeClass: 'bg-[#D4AF37]/15 text-[#F3E5AB] border-[#D4AF37]/40' },
+  best_friend: { key: 'best_friend', label: { fr: 'Meilleures amies', en: 'Best Friends' }, short: { fr: 'Amies', en: 'Besties' }, color: '#4ADE80', barClass: 'bar-emerald-gradient', badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40' },
+  absence: { key: 'absence', label: { fr: 'Absence & Pensée', en: 'Absence & Thoughts' }, short: { fr: 'Pensée', en: 'Thoughts' }, color: '#FCD34D', barClass: 'bar-gold-gradient', badgeClass: 'bg-amber-400/15 text-amber-200 border-amber-300/40' },
+  growth: { key: 'growth', label: { fr: 'Croissance', en: 'Growth' }, short: { fr: 'Croissance', en: 'Growth' }, color: '#10B981', barClass: 'bar-emerald-gradient', badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35' },
+  flirt: { key: 'flirt', label: { fr: 'Flirt', en: 'Flirt' }, short: { fr: 'Flirt', en: 'Flirt' }, color: '#F3E5AB', barClass: 'bar-gold-gradient', badgeClass: 'bg-[#F3E5AB]/10 text-[#F3E5AB] border-[#F3E5AB]/30' },
+  mentor: { key: 'mentor', label: { fr: 'Mentors', en: 'Mentors' }, short: { fr: 'Mentors', en: 'Mentors' }, color: '#B89738', barClass: 'bar-gold-gradient', badgeClass: 'bg-amber-500/15 text-[#F3E5AB] border-amber-400/40' },
+  bro: { key: 'bro', label: { fr: 'Bros', en: 'Bros' }, short: { fr: 'Bros', en: 'Bros' }, color: '#22D3EE', barClass: 'bar-cyan-gradient', badgeClass: 'bg-cyan-500/15 text-cyan-200 border-cyan-400/35' },
+  default: { key: 'default', label: { fr: 'Défaut', en: 'Default' }, short: { fr: 'Défaut', en: 'Default' }, color: '#475569', barClass: 'bar-slate-gradient', badgeClass: 'bg-slate-500/20 text-slate-300 border-slate-400/30' },
 };
 
 export function normalizeName(raw) {
@@ -102,6 +35,11 @@ export function normalizeName(raw) {
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+// Client-side fallback only (no secret alias map). The server (/api/wishes) is authoritative.
+export function resolveSegmentByName(rawName) {
+  return { normalized: normalizeName(rawName), tier: 'default' };
 }
 
 export const UI_COPY = {
@@ -116,18 +54,16 @@ export const UI_COPY = {
     previewShort: 'Aperçu Créateur',
     heroBadge: 'Nuit Dorée · Douala WAT',
     heroTitle: 'Bonne Année 2027',
-    heroSubtitle:
-      'Entre ton prénom ou ton surnom pour préparer ton enveloppe scellée jusqu’au 1er janvier 2027 à 00:00 (WAT).',
+    heroSubtitle: 'Entre ton prénom ou ton surnom pour préparer ton enveloppe scellée jusqu’au 1er janvier 2027 à 00:00 (WAT).',
     namePlaceholder: 'Entre ton prénom ou surnom...',
     nameCta: 'Sceller mon vœu',
     nameRegistered: 'Enveloppe préparée pour',
     changeName: 'Changer de nom',
     lockedTitle: 'Scellé jusqu’à minuit (WAT)',
-    lockedBody:
-      'Ton message personnalisé est protégé côté serveur jusqu’au 1er janvier 2027 à 00:00:00 heure de Douala. Active un rappel pour vivre la révélation à la seconde près.',
+    lockedBody: 'Ton message personnalisé est protégé jusqu’au 1er janvier 2027 à 00:00:00 heure de Douala. Active un rappel pour vivre la révélation à la seconde près.',
     reminderBtn: 'Rappel Minuit (.ics + Alerte)',
     reminderActive: 'Rappel programmé',
-    reminderToast: 'Rappel .ics téléchargé et alerte navigateur armée.',
+    reminderToast: 'Rappel .ics téléchargé. L’alerte navigateur ne peut sonner que si cet onglet reste ouvert.',
     days: 'Jours',
     hours: 'Heures',
     mins: 'Min',
@@ -135,9 +71,6 @@ export const UI_COPY = {
     envelopeTitle: 'Votre enveloppe est prête',
     envelopeHint: 'Touchez le sceau doré pour briser le voile et révéler votre message.',
     openEnvelopeBtn: 'Révéler mon vœu 2027',
-    loadingWish: 'Ouverture du sceau sécurisé...',
-    wishError: 'Impossible de charger votre vœu pour le moment. Réessayez dans un instant.',
-    wishLockedServer: 'Ce message reste strictement verrouillé jusqu’à minuit (WAT).',
     revealedTag: 'Révélation de Minuit',
     fireworksBtn: 'Feux d’artifice',
     copyBtn: 'Copier le vœu',
@@ -149,7 +82,7 @@ export const UI_COPY = {
     replyWhatsapp: 'Envoyer sur WhatsApp',
     replySuccess: 'Merci ! Votre vœu a bien été transmis.',
     creatorBarTitle: 'Sélecteur rapide — Test des 8 segments',
-    creatorBarNote: 'Session aperçu vérifiée côté serveur',
+    creatorBarNote: 'Visible uniquement en Mode Aperçu Créateur (protégé par PIN).',
     kpiVisitors: 'Visiteurs uniques',
     kpiReminders: 'Rappels minuit',
     kpiReveals: 'Vœux révélés',
@@ -185,22 +118,28 @@ export const UI_COPY = {
     unreadLabel: 'non lue(s)',
     emptyTable: 'Aucun résultat ne correspond à vos filtres.',
     pinTitle: 'Accès Aperçu Créateur',
-    pinDesc: 'Saisissez votre code PIN créateur (vérifié côté serveur via /api/preview).',
-    pinPlaceholder: 'Code PIN à 6 chiffres',
+    pinDesc: 'Saisissez le code créateur pour débloquer l’aperçu des vœux avant minuit.',
+    pinPlaceholder: 'Code PIN',
     pinError: 'Code PIN incorrect.',
-    pinUnconfigured: 'CREATOR_PIN n’est pas encore configuré sur le serveur.',
     pinSubmit: 'Débloquer',
-    adminLoginTitle: 'Connexion Admin (/admin)',
-    adminLoginDesc: 'Connectez-vous avec votre compte administrateur Supabase Auth pour consulter les accès et réponses.',
-    adminEmail: 'Email administrateur',
-    adminPassword: 'Mot de passe',
-    adminSignIn: 'Se connecter',
-    adminSignOut: 'Déconnexion',
-    adminAuthError: 'Identifiants invalides ou connexion refusée.',
     cancel: 'Annuler',
     signatureNote: 'Douala · Cameroun — Fuseau Africa/Douala (UTC+1)',
     liveBadge: 'Temps réel',
     noRepliesYet: 'Aucune réponse pour le moment.',
+    loginTitle: 'Connexion Admin',
+    loginDesc: 'Connectez-vous avec le compte administrateur pour accéder au tableau de bord.',
+    loginEmail: 'Email',
+    loginPassword: 'Mot de passe',
+    loginBtn: 'Se connecter',
+    loginError: 'Connexion impossible. Vérifiez vos identifiants.',
+    logout: 'Déconnexion',
+    loading: 'Chargement…',
+    sending: 'Envoi…',
+    replyError: 'Échec de l’envoi. Vérifiez votre connexion et réessayez.',
+    refresh: 'Actualiser',
+    noActivityYet: 'Aucune activité pour le moment.',
+    stillLocked: 'Le message est encore scellé côté serveur. Réessayez à minuit (WAT).',
+    supabaseMissing: 'Supabase n’est pas configuré. Renseignez VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY.',
   },
   en: {
     brand: 'Wishes 2027',
@@ -213,18 +152,16 @@ export const UI_COPY = {
     previewShort: 'Creator Preview',
     heroBadge: 'Golden Night · Douala WAT',
     heroTitle: 'Happy New Year 2027',
-    heroSubtitle:
-      'Enter your name or nickname to prepare your sealed envelope until January 1, 2027 at 00:00 (WAT).',
+    heroSubtitle: 'Enter your name or nickname to prepare your sealed envelope until January 1, 2027 at 00:00 (WAT).',
     namePlaceholder: 'Enter your name or nickname...',
     nameCta: 'Seal My Wish',
     nameRegistered: 'Envelope prepared for',
     changeName: 'Change name',
     lockedTitle: 'Sealed Until Midnight (WAT)',
-    lockedBody:
-      'Your personalized message is strictly protected on the server until January 1, 2027 at 00:00:00 Douala time. Set a reminder so you do not miss the reveal.',
+    lockedBody: 'Your personalized message is strictly locked until January 1, 2027 at 00:00:00 Douala time. Set a reminder so you do not miss the reveal.',
     reminderBtn: 'Midnight Reminder (.ics + Alert)',
     reminderActive: 'Reminder armed',
-    reminderToast: '.ics reminder downloaded and browser alert armed.',
+    reminderToast: '.ics reminder downloaded. Browser alert only fires if this tab stays open.',
     days: 'Days',
     hours: 'Hours',
     mins: 'Mins',
@@ -232,9 +169,6 @@ export const UI_COPY = {
     envelopeTitle: 'Your envelope is ready',
     envelopeHint: 'Tap the golden seal to lift the veil and reveal your message.',
     openEnvelopeBtn: 'Reveal My 2027 Wish',
-    loadingWish: 'Opening the sealed envelope...',
-    wishError: 'Unable to load your wish right now. Please try again in a moment.',
-    wishLockedServer: 'This message stays strictly locked until midnight (WAT).',
     revealedTag: 'Midnight Reveal',
     fireworksBtn: 'Fireworks',
     copyBtn: 'Copy Wish',
@@ -246,7 +180,7 @@ export const UI_COPY = {
     replyWhatsapp: 'Send via WhatsApp',
     replySuccess: 'Thank you! Your reply has been received.',
     creatorBarTitle: 'Quick Switcher — Test All 8 Segments',
-    creatorBarNote: 'Preview session verified server-side',
+    creatorBarNote: 'Visible only in Creator Preview Mode (PIN-protected).',
     kpiVisitors: 'Unique visitors',
     kpiReminders: 'Midnight reminders',
     kpiReveals: 'Wishes revealed',
@@ -282,21 +216,27 @@ export const UI_COPY = {
     unreadLabel: 'unread',
     emptyTable: 'No entries match your filters.',
     pinTitle: 'Creator Preview Gate',
-    pinDesc: 'Enter your creator PIN (verified strictly server-side via /api/preview).',
-    pinPlaceholder: '6-digit PIN',
+    pinDesc: 'Enter the creator PIN to unlock wish preview mode before midnight.',
+    pinPlaceholder: 'PIN code',
     pinError: 'Invalid creator PIN.',
-    pinUnconfigured: 'CREATOR_PIN is not configured on the server yet.',
     pinSubmit: 'Unlock',
-    adminLoginTitle: 'Admin Sign-In (/admin)',
-    adminLoginDesc: 'Sign in with your Supabase Auth admin account to view visitor logs and replies.',
-    adminEmail: 'Admin email',
-    adminPassword: 'Password',
-    adminSignIn: 'Sign in',
-    adminSignOut: 'Sign out',
-    adminAuthError: 'Invalid credentials or access denied.',
     cancel: 'Cancel',
     signatureNote: 'Douala · Cameroon — Timezone Africa/Douala (UTC+1)',
     liveBadge: 'Live',
     noRepliesYet: 'No replies yet.',
+    loginTitle: 'Admin Login',
+    loginDesc: 'Sign in with the admin account to access the dashboard.',
+    loginEmail: 'Email',
+    loginPassword: 'Password',
+    loginBtn: 'Sign in',
+    loginError: 'Could not sign in. Check your credentials.',
+    logout: 'Sign out',
+    loading: 'Loading…',
+    sending: 'Sending…',
+    replyError: 'Could not send. Check your connection and try again.',
+    refresh: 'Refresh',
+    noActivityYet: 'No activity yet.',
+    stillLocked: 'The message is still sealed on the server. Try again at midnight (WAT).',
+    supabaseMissing: 'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.',
   },
 };
